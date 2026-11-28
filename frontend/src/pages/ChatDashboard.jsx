@@ -1,23 +1,53 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Sidebar from '../layout/Sidebar';
 import ChatWindow from '../components/ChatWindow';
 import { MessageSquare } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useAuthStore } from '../store/useAuthStore';
+import { socket } from '../services/socket';
 
 export default function ChatDashboard() {
+  const { user } = useAuthStore();
   const [activeChat, setActiveChat] = useState(null);
+  const [latestIncoming, setLatestIncoming] = useState(null);
+
+  useEffect(() => {
+    if (!user) return;
+
+    socket.connect();
+    socket.emit('setup', user);
+
+    const handleGlobalMessage = (newMessage) => {
+      setLatestIncoming(newMessage);
+    };
+
+    socket.on('message received', handleGlobalMessage);
+
+    return () => {
+      socket.off('message received', handleGlobalMessage);
+      socket.disconnect();
+    };
+  }, [user]);
 
   return (
     <div className="h-screen w-full flex bg-canvas overflow-hidden">
       {/* Sidebar */}
       <div className={`${activeChat ? 'hidden md:flex' : 'flex'} w-full md:w-80 lg:w-96 flex-shrink-0 h-full z-20`}>
-        <Sidebar activeChat={activeChat} setActiveChat={setActiveChat} />
+        <Sidebar
+          activeChat={activeChat}
+          setActiveChat={setActiveChat}
+          latestIncoming={latestIncoming}
+        />
       </div>
 
       {/* Main Chat Area */}
       <main className={`${!activeChat ? 'hidden md:flex' : 'flex'} flex-1 min-w-0 flex-col relative z-10`}>
         {activeChat ? (
-          <ChatWindow activeChat={activeChat} onBack={() => setActiveChat(null)} />
+          <ChatWindow
+            activeChat={activeChat}
+            onBack={() => setActiveChat(null)}
+            onMessageSent={(msg) => setLatestIncoming(msg)}
+          />
         ) : (
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
