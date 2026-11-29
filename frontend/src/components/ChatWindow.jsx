@@ -8,14 +8,24 @@ import {
   CheckCheck,
   X,
   Loader2,
+  Users,
 } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { getChatDisplayName } from '../utils/chatHelpers';
 import { socket } from '../services/socket';
 import api from '../services/api';
+import ChatInfoDrawer from './ChatInfoDrawer';
 
-export default function ChatWindow({ activeChat, onBack, onMessageSent }) {
+export default function ChatWindow({
+  activeChat,
+  onBack,
+  onMessageSent,
+  onChatUpdated,
+  onChatLeft,
+  onlineUsers = [],
+}) {
   const { user } = useAuthStore();
+  const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(true);
@@ -34,7 +44,16 @@ export default function ChatWindow({ activeChat, onBack, onMessageSent }) {
 
   const chatId = activeChat?._id || activeChat?.id;
   const myId = user?._id || user?.id;
+  const isGroup = Boolean(activeChat?.isGroupChat);
   const chatTitle = getChatDisplayName(activeChat, user);
+
+  const otherUser = !isGroup
+    ? activeChat?.users?.find((u) => (u._id || u.id) !== myId)
+    : null;
+  const otherUserId = otherUser?._id || otherUser?.id;
+  const contactAvatar = otherUser?.profilePic || otherUser?.avatar || otherUser?.pic;
+  const isOtherOnline =
+    onlineUsers.length === 0 || (otherUserId && onlineUsers.includes(otherUserId));
 
   // Auto-scroll on new messages or typing indicator
   useEffect(() => {
@@ -169,6 +188,14 @@ export default function ChatWindow({ activeChat, onBack, onMessageSent }) {
     }
   };
 
+  const statusSubtitle = isTyping
+    ? 'Typing...'
+    : isGroup
+    ? `${activeChat?.users?.length || 0} members`
+    : isOtherOnline
+    ? 'Online'
+    : 'Offline';
+
   return (
     <div className="flex-1 flex flex-col h-full chat-wallpaper">
       {/* Top Header */}
@@ -176,29 +203,55 @@ export default function ChatWindow({ activeChat, onBack, onMessageSent }) {
         <div className="flex items-center space-x-3">
           <button
             onClick={onBack}
-            className="md:hidden p-2 -ml-2 rounded-xl text-muted hover:text-ink hover:bg-surface-alt transition-colors"
+            className="md:hidden p-2 -ml-2 rounded-xl text-muted hover:text-ink hover:bg-surface-alt transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
 
-          <div className="relative">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-primary to-primary-deep flex items-center justify-center font-bold text-white shadow-xs">
-              {chatTitle.charAt(0).toUpperCase()}
-            </div>
-            <span className="absolute bottom-0 right-0 w-3 h-3 bg-accent border-2 border-surface rounded-full"></span>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsInfoOpen(true)}
+            className="flex items-center space-x-3 text-left group cursor-pointer"
+          >
+            <div className="relative">
+              {!isGroup && contactAvatar ? (
+                <img
+                  src={contactAvatar}
+                  alt={chatTitle}
+                  className="w-10 h-10 rounded-full object-cover border border-line"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-primary to-primary-deep flex items-center justify-center font-bold text-white shadow-xs">
+                  {isGroup ? <Users className="w-5 h-5" /> : chatTitle.charAt(0).toUpperCase()}
+                </div>
+              )}
 
-          <div>
-            <h3 className="text-sm md:text-base font-bold text-ink leading-tight">
-              {chatTitle}
-            </h3>
-            <p className="text-xs font-medium text-accent">
-              {isTyping ? 'Typing...' : 'Online'}
-            </p>
-          </div>
+              {(isGroup || isOtherOnline) && (
+                <span className="absolute bottom-0 right-0 w-3 h-3 bg-accent border-2 border-surface rounded-full"></span>
+              )}
+            </div>
+
+            <div>
+              <h3 className="text-sm md:text-base font-bold text-ink group-hover:text-primary transition-colors leading-tight">
+                {chatTitle}
+              </h3>
+              <p
+                className={`text-xs font-medium ${
+                  isTyping || isGroup || isOtherOnline ? 'text-accent' : 'text-muted'
+                }`}
+              >
+                {statusSubtitle}
+              </p>
+            </div>
+          </button>
         </div>
 
-        <button className="p-2 rounded-xl text-muted hover:text-ink hover:bg-surface-alt transition-colors cursor-pointer">
+        <button
+          type="button"
+          onClick={() => setIsInfoOpen(true)}
+          title={isGroup ? 'Group Info' : 'Contact Info'}
+          className="p-2 rounded-xl text-muted hover:text-ink hover:bg-surface-alt transition-colors cursor-pointer"
+        >
           <MoreVertical className="w-5 h-5" />
         </button>
       </header>
@@ -242,7 +295,7 @@ export default function ChatWindow({ activeChat, onBack, onMessageSent }) {
                     }`}
                   >
                     {/* Sender name in group chats */}
-                    {!isMe && activeChat?.isGroupChat && msg.sender?.name && (
+                    {!isMe && isGroup && msg.sender?.name && (
                       <p className="text-[11px] font-bold text-primary mb-1">
                         {msg.sender.name}
                       </p>
@@ -376,6 +429,16 @@ export default function ChatWindow({ activeChat, onBack, onMessageSent }) {
           </motion.button>
         </form>
       </div>
+
+      {/* Contact & Group Info Drawer */}
+      <ChatInfoDrawer
+        isOpen={isInfoOpen}
+        onClose={() => setIsInfoOpen(false)}
+        chat={activeChat}
+        isOnline={isOtherOnline}
+        onChatUpdated={onChatUpdated}
+        onChatLeft={onChatLeft}
+      />
     </div>
   );
 }

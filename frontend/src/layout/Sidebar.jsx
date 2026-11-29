@@ -8,7 +8,8 @@ import GroupChatModal from '../components/GroupChatModal';
 import ProfileDrawer from '../components/ProfileDrawer';
 import api from '../services/api';
 
-export default function Sidebar({ activeChat, setActiveChat, latestIncoming }) {
+export default function Sidebar({ activeChat, setActiveChat, latestIncoming ,updatedChat,
+  removedChatId, }) {
   const { user, logout } = useAuthStore();
   const [chats, setChats] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -43,6 +44,19 @@ export default function Sidebar({ activeChat, setActiveChat, latestIncoming }) {
       return [updated, ...others];
     });
   }, [latestIncoming]);
+
+  useEffect(() => {
+    if (!updatedChat) return;
+    const updatedId = updatedChat._id || updatedChat.id;
+    setChats((prev) =>
+      prev.map((c) => ((c._id || c.id) === updatedId ? updatedChat : c))
+    );
+  }, [updatedChat]);
+
+  useEffect(() => {
+    if (!removedChatId) return;
+    setChats((prev) => prev.filter((c) => (c._id || c.id) !== removedChatId));
+  }, [removedChatId]);
 
   const handleChatCreated = (newChat) => {
     const newId = newChat._id || newChat.id;

@@ -1,10 +1,23 @@
 import { create } from 'zustand';
 
-const savedUser = localStorage.getItem('user');
+const getSavedUser = () => {
+  try {
+    const raw = localStorage.getItem('user');
+    if (!raw || raw === 'undefined') return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+const getSavedToken = () => {
+  const token = localStorage.getItem('token');
+  return token && token !== 'undefined' ? token : null;
+};
 
 export const useAuthStore = create((set) => ({
-  user: savedUser ? JSON.parse(savedUser) : null,
-  token: localStorage.getItem('token') || null,
+  user: getSavedUser(),
+  token: getSavedToken(),
 
   login: (userData, token) => {
     localStorage.setItem('token', token);

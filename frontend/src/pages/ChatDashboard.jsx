@@ -10,6 +10,9 @@ export default function ChatDashboard() {
   const { user } = useAuthStore();
   const [activeChat, setActiveChat] = useState(null);
   const [latestIncoming, setLatestIncoming] = useState(null);
+  const [updatedChat, setUpdatedChat] = useState(null);
+  const [removedChatId, setRemovedChatId] = useState(null);
+  const [onlineUsers, setOnlineUsers] = useState([]);
 
   useEffect(() => {
     if (!user) return;
@@ -21,13 +24,31 @@ export default function ChatDashboard() {
       setLatestIncoming(newMessage);
     };
 
+    const handleOnlineUsers = (usersList) => {
+      setOnlineUsers(Array.isArray(usersList) ? usersList : []);
+    };
+
     socket.on('message received', handleGlobalMessage);
+    socket.on('online users', handleOnlineUsers);
+    socket.on('getOnlineUsers', handleOnlineUsers);
 
     return () => {
       socket.off('message received', handleGlobalMessage);
+      socket.off('online users', handleOnlineUsers);
+      socket.off('getOnlineUsers', handleOnlineUsers);
       socket.disconnect();
     };
   }, [user]);
+
+  const handleChatUpdated = (chatObj) => {
+    setActiveChat(chatObj);
+    setUpdatedChat(chatObj);
+  };
+
+  const handleChatLeft = (chatId) => {
+    setActiveChat(null);
+    setRemovedChatId(chatId);
+  };
 
   return (
     <div className="h-screen w-full flex bg-canvas overflow-hidden">
@@ -37,6 +58,9 @@ export default function ChatDashboard() {
           activeChat={activeChat}
           setActiveChat={setActiveChat}
           latestIncoming={latestIncoming}
+          updatedChat={updatedChat}
+          removedChatId={removedChatId}
+          onlineUsers={onlineUsers}
         />
       </div>
 
@@ -47,6 +71,9 @@ export default function ChatDashboard() {
             activeChat={activeChat}
             onBack={() => setActiveChat(null)}
             onMessageSent={(msg) => setLatestIncoming(msg)}
+            onChatUpdated={handleChatUpdated}
+            onChatLeft={handleChatLeft}
+            onlineUsers={onlineUsers}
           />
         ) : (
           <motion.div
