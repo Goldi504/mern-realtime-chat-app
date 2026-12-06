@@ -5,20 +5,41 @@ import { MessageSquare } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuthStore } from '../store/useAuthStore';
 import { socket } from '../services/socket';
+import api from '../services/api';
 
 export default function ChatDashboard() {
-  const { user } = useAuthStore();
+  const { user, setUser } = useAuthStore();
   const [activeChat, setActiveChat] = useState(null);
   const [latestIncoming, setLatestIncoming] = useState(null);
   const [updatedChat, setUpdatedChat] = useState(null);
   const [removedChatId, setRemovedChatId] = useState(null);
   const [onlineUsers, setOnlineUsers] = useState([]);
 
+  // Hydrate real user profile on page refresh if name is missing
+  useEffect(() => {
+    const hydrateUser = async () => {
+      if (user?.name) return;
+      try {
+        const { data } = await api.get('/auth/me');
+        const profile = data?.user || data;
+        if (profile?._id || profile?.id) {
+          setUser?.(profile);
+        }
+      } catch (err) {
+        console.error('Failed to hydrate user profile:', err);
+      }
+    };
+
+    hydrateUser();
+  }, [user?.name, setUser]);
+
+  // Connect Socket.io & sync real-time presence + global message stream
   useEffect(() => {
     if (!user) return;
 
-    socket.connect();
-    socket.emit('setup', user);
+    if (!socket.connected) {
+      socket.connect();
+    }
 
     const handleGlobalMessage = (newMessage) => {
       setLatestIncoming(newMessage);
@@ -28,14 +49,28 @@ export default function ChatDashboard() {
       setOnlineUsers(Array.isArray(usersList) ? usersList : []);
     };
 
+    const handleUserOnline = ({ userId }) => {
+      if (!userId) return;
+      setOnlineUsers((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
+    };
+
+    const handleUserOffline = ({ userId }) => {
+      if (!userId) return;
+      setOnlineUsers((prev) => prev.filter((id) => id !== userId));
+    };
+
+    socket.on('newMessage', handleGlobalMessage);
     socket.on('message received', handleGlobalMessage);
-    socket.on('online users', handleOnlineUsers);
-    socket.on('getOnlineUsers', handleOnlineUsers);
+    socket.on('onlineUsers', handleOnlineUsers);
+    socket.on('userOnline', handleUserOnline);
+    socket.on('userOffline', handleUserOffline);
 
     return () => {
+      socket.off('newMessage', handleGlobalMessage);
       socket.off('message received', handleGlobalMessage);
-      socket.off('online users', handleOnlineUsers);
-      socket.off('getOnlineUsers', handleOnlineUsers);
+      socket.off('onlineUsers', handleOnlineUsers);
+      socket.off('userOnline', handleUserOnline);
+      socket.off('userOffline', handleUserOffline);
       socket.disconnect();
     };
   }, [user]);

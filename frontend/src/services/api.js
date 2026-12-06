@@ -1,38 +1,18 @@
-import axios from 'axios';
+import axios from "axios";
+
+const rawBaseUrl =
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_URI ||
+  "http://localhost:5000/api";
+
+// Strip accidental "KEY=" prefixes if present
+const cleanBaseUrl = rawBaseUrl.includes("=http")
+  ? rawBaseUrl.slice(rawBaseUrl.indexOf("http"))
+  : rawBaseUrl;
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  baseURL: cleanBaseUrl,
   withCredentials: true,
-  headers: {
-    'Content-Type': 'application/json',
-  },
 });
-
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token && token !== 'undefined' && token !== 'cookie-session') {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    const requestUrl = error.config?.url || '';
-    const isAuthRequest =
-      requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
-
-    if (error.response?.status === 401 && !isAuthRequest) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      window.location.href = '/';
-    }
-    return Promise.reject(error);
-  }
-);
 
 export default api;

@@ -1,15 +1,22 @@
-
 import "dotenv/config";
 import http from "http";
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
-import * as cookie from "cookie";
 
 import app from "./app.js";
 import User from "./models/User.js";
 import Chat from "./models/Chat.js";
 import Message from "./models/Message.js";
 import connectDB from "./config/db.js";
+
+const getTokenFromCookie = (cookieHeader = "") => {
+  const tokenPair = cookieHeader
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("token="));
+
+  return tokenPair ? decodeURIComponent(tokenPair.slice("token=".length)) : undefined;
+};
 
 const PORT = process.env.PORT || 5000;
 
@@ -41,7 +48,7 @@ io.use(async (socket, next) => {
     const cookieHeader = socket.handshake.headers.cookie;
 
     if (cookieHeader) {
-      token = cookie.parse(cookieHeader).token;
+      token = getTokenFromCookie(cookieHeader);
     }
 
     // Also support JWT authentication through socket.handshake.auth.
@@ -108,6 +115,9 @@ io.on("connection", (socket) => {
 
   // Every connection joins its private user room immediately.
   socket.join(`user:${userId}`);
+
+  // Send currently online user IDs to the newly connected client.
+  socket.emit("onlineUsers", Array.from(onlineUsers.keys()));
 
   // Update online status without blocking event-handler registration.
   if (wasOffline) {
@@ -363,32 +373,32 @@ io.on("connection", (socket) => {
         });
       }
 
-     const deliveryUpdate = await Message.updateOne(
-  {
-    _id: message._id,
-    sender: { $ne: socket.user._id },
+      const deliveryUpdate = await Message.updateOne(
+        {
+          _id: message._id,
+          sender: { $ne: socket.user._id },
 
-    // The message's chat must still contain this recipient.
-    chat: {
-      $in: await Chat.find({
-        _id: message.chat,
-        participants: socket.user._id,
-      }).distinct("_id"),
-    },
-  },
-  {
-    $addToSet: {
-      deliveredTo: socket.user._id,
-    },
-  }
-);
+          // The message's chat must still contain this recipient.
+          chat: {
+            $in: await Chat.find({
+              _id: message.chat,
+              participants: socket.user._id,
+            }).distinct("_id"),
+          },
+        },
+        {
+          $addToSet: {
+            deliveredTo: socket.user._id,
+          },
+        }
+      );
 
-if (deliveryUpdate.matchedCount === 0) {
-  return respond({
-    success: false,
-    message: "Message delivery denied: conversation access revoked",
-  });
-}
+      if (deliveryUpdate.matchedCount === 0) {
+        return respond({
+          success: false,
+          message: "Message delivery denied: conversation access revoked",
+        });
+      }
 
       const deliveryData = {
         messageId: message._id.toString(),
